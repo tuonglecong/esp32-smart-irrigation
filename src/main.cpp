@@ -15,13 +15,9 @@ const char* SERVER_URL = "https://esp32-smart-irrigation-f6bz.onrender.com/api/e
 const int PIN_SENSOR = 34; // Chan Analog doc cam bien do am dat (ADC1)
 const int PIN_MOTOR  = 26; // Chan dieu khien Relay / Motor
 
-const int ADC_DRY = 4095;  // Gia tri khi dat kho (0%)
-const int ADC_WET = 1200;  // Gia tri khi dat uot (100%)
-
 const unsigned long SYNC_INTERVAL_MS = 500; // Cap nhat nhanh 0.5 giay/lan
 
 bool motorState = false;
-float smoothMoisture = -1.0;
 unsigned long lastSyncMs = 0;
 unsigned long lastOkMs = 0;
 unsigned long lastWifiAttemptMs = 0;
@@ -30,10 +26,11 @@ WiFiClient       httpClient;
 WiFiClientSecure httpsClient;
 
 // ============================================================
-// 2. CAC HAM DOC CAM BIEN (LOC TRUNG VI 15 MAU) & MOTOR
+// 2. DOC CAM BIEN BANG TRUNG BINH CAT NGOAI LAI (20 MAU) & DO LECH CHUAN
 // ============================================================
-int docAdcNhanh() {
-  const int N = 15;
+void docAdcThongKe(float &meanOut, float &stdOut) {
+  const int N = 20;
+  const int TRIM = 3; // Bo 3 mau nho nhat va 3 mau lon nhat (loai xung nhieu EMI)
   int a[N];
   for (int i = 0; i < N; i++) {
     a[i] = analogRead(PIN_SENSOR);
@@ -48,21 +45,17 @@ int docAdcNhanh() {
     }
     a[j + 1] = key;
   }
-  return a[N / 2];
-}
+  const int M = N - 2 * TRIM;
+  float sum = 0.0f;
+  for (int i = TRIM; i < N - TRIM; i++) sum += a[i];
+  meanOut = sum / M;
 
-float tinhPhanTramDoAm(int adc) {
-  float pct = (float)(ADC_DRY - adc) * 100.0f / (float)(ADC_DRY - ADC_WET);
-  if (pct < 0.0f)   pct = 0.0f;
-  if (pct > 100.0f) pct = 100.0f;
-
-  // Loc muot EMA de so lieu khong nhay giat nhung van phan hoi nhanh
-  if (smoothMoisture < 0.0f) {
-    smoothMoisture = pct;
-  } else {
-    smoothMoisture = smoothMoisture * 0.6f + pct * 0.4f;
+  float varSum = 0.0f;
+  for (int i = TRIM; i < N - TRIM; i++) {
+    float d = a[i] - meanOut;
+    varSum += d * d;
   }
-  return smoothMoisture;
+  stdOut = sqrtf(varSum / (M - 1));
 }
 
 void dieuKhienMotor(bool bat) {
@@ -79,9 +72,9 @@ void dieuKhienMotor(bool bat) {
 void dongBoVoiServer() {
   if (WiFi.status() != WL_CONNECTED) return;
 
-  int rawAdc     = docAdcNhanh();
-  float moisture = tinhPhanTramDoAm(rawAdc);
-  Serial.printf("[SENSOR] raw=%d  pct=%.1f\n", rawAdc, moisture);
+  float rawAdc = 0.0f, rawStd = 0.0f;
+  docAdcThongKe(rawAdc, rawStd);
+  Serial.printf("[SENSOR] raw=%.1f  std=%.2f\n", rawAdc, rawStd);
 
   HTTPClient http;
   http.setReuse(true);
@@ -95,7 +88,7 @@ void dongBoVoiServer() {
   if (!ok) return;
 
   http.addHeader("Content-Type", "application/json");
-  String payload = "{\"rawAdc\":" + String(rawAdc) + ",\"moisture\":" + String(moisture, 1) + "}";
+  String payload = "{\"rawAdc\":" + String(rawAdc, 1) + ",\"rawStd\":" + String(rawStd, 2) + "}";
   int code = http.POST(payload);
 
   if (code == 200) {

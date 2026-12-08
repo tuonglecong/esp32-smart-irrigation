@@ -23,20 +23,32 @@ const unsigned long SYNC_INTERVAL_MS = 500; // Cap nhat nhanh 0.5 giay/lan
 bool motorState = false;
 float smoothMoisture = -1.0;
 unsigned long lastSyncMs = 0;
+unsigned long lastOkMs = 0;
+unsigned long lastWifiAttemptMs = 0;
 
 WiFiClient       httpClient;
 WiFiClientSecure httpsClient;
 
 // ============================================================
-// 2. CAC HAM DOC CAM BIEN (NHANH + LOC NHIEU MUOT) & MOTOR
+// 2. CAC HAM DOC CAM BIEN (LOC TRUNG VI 15 MAU) & MOTOR
 // ============================================================
 int docAdcNhanh() {
-  long tong = 0;
-  for (int i = 0; i < 5; i++) {
-    tong += analogRead(PIN_SENSOR);
-    delay(2);
+  const int N = 15;
+  int a[N];
+  for (int i = 0; i < N; i++) {
+    a[i] = analogRead(PIN_SENSOR);
+    delay(1);
   }
-  return tong / 5;
+  for (int i = 1; i < N; i++) {
+    int key = a[i];
+    int j = i - 1;
+    while (j >= 0 && a[j] > key) {
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;
+  }
+  return a[N / 2];
 }
 
 float tinhPhanTramDoAm(int adc) {
@@ -69,6 +81,7 @@ void dongBoVoiServer() {
 
   int rawAdc     = docAdcNhanh();
   float moisture = tinhPhanTramDoAm(rawAdc);
+  Serial.printf("[SENSOR] raw=%d  pct=%.1f\n", rawAdc, moisture);
 
   HTTPClient http;
   http.setReuse(true);
@@ -86,6 +99,7 @@ void dongBoVoiServer() {
   int code = http.POST(payload);
 
   if (code == 200) {
+    lastOkMs = millis();
     String res = http.getString();
     if (res.indexOf("\"motor\":true") >= 0)  dieuKhienMotor(true);
     if (res.indexOf("\"motor\":false") >= 0) dieuKhienMotor(false);
@@ -99,7 +113,10 @@ void setup() {
   Serial.begin(115200);
   pinMode(PIN_SENSOR, INPUT);
   pinMode(PIN_MOTOR, OUTPUT);
+  digitalWrite(PIN_MOTOR, LOW);
   dieuKhienMotor(false);
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_SENSOR, ADC_11db);
 
   // Cho phep ket noi HTTPS voi Cloud (Render/Railway/VPS) khong can nap chung chi thu cong
   httpsClient.setInsecure();
@@ -117,8 +134,20 @@ void setup() {
 }
 
 void loop() {
-  if (millis() - lastSyncMs >= SYNC_INTERVAL_MS) {
-    lastSyncMs = millis();
+  unsigned long now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (now - lastWifiAttemptMs >= 5000) {
+      lastWifiAttemptMs = now;
+      Serial.println("[WIFI] Mat ket noi, dang ket noi lai...");
+      WiFi.reconnect();
+    }
+  }
+  if (motorState && now - lastOkMs > 10000) {
+    Serial.println("[SAFE] Mat ket noi server > 10s -> TAT MOTOR");
+    dieuKhienMotor(false);
+  }
+  if (now - lastSyncMs >= SYNC_INTERVAL_MS) {
+    lastSyncMs = now;
     dongBoVoiServer();
   }
 }

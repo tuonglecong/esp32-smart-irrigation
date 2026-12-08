@@ -80,6 +80,21 @@ const moistureChart = new Chart(ctx, {
 // ============================================================
 // NHAN DU LIEU TUC THI QUA SSE (/api/web/stream)
 // ============================================================
+function updateConfigInputs(data) {
+  const fields = [
+    ["adcDry", data.adcDry],
+    ["adcWet", data.adcWet],
+    ["dryThresh", data.dryThresh],
+    ["wetThresh", data.wetThresh]
+  ];
+  for (const [id, val] of fields) {
+    const el = document.getElementById(id);
+    if (el && typeof val === "number" && document.activeElement !== el) {
+      el.value = val;
+    }
+  }
+}
+
 function applyServerState(data) {
   setConnected(true, data.espOnline);
   sensorEnabled = data.sensorEnabled;
@@ -89,9 +104,11 @@ function applyServerState(data) {
   document.getElementById("moistureVal").textContent = data.moisture.toFixed(1);
   document.getElementById("moistureBar").style.width = `${Math.max(0, Math.min(100, data.moisture))}%`;
   document.getElementById("rawAdcVal").textContent = data.rawAdc;
+  document.getElementById("sensorFault").classList.toggle("hidden", !data.sensorFault);
   updateMotorUI(currentMotor);
   updateSensorBtnUI(sensorEnabled);
   updateModeUI(autoMode);
+  updateConfigInputs(data);
 
   if (sensorEnabled && data.espOnline) {
     const label = new Date().toLocaleTimeString("vi-VN", { hour12: false });
@@ -126,14 +143,21 @@ async function sendControl(payload) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (data.error) alert(data.error);
+      return;
+    }
     currentMotor = data.motor;
     sensorEnabled = data.sensorEnabled;
     autoMode = data.autoMode;
+    document.getElementById("moistureVal").textContent = data.moisture.toFixed(1);
+    document.getElementById("moistureBar").style.width = `${Math.max(0, Math.min(100, data.moisture))}%`;
+    document.getElementById("sensorFault").classList.toggle("hidden", !data.sensorFault);
     updateMotorUI(currentMotor);
     updateSensorBtnUI(sensorEnabled);
     updateModeUI(autoMode);
+    updateConfigInputs(data);
   } catch (err) {
     console.error("Loi gui lenh:", err);
   }
@@ -273,6 +297,19 @@ function updateModeUI(isAuto) {
 document.getElementById("btnToggleSensor").addEventListener("click", () => {
   sendControl({ sensorEnabled: !sensorEnabled });
 });
+
+document.getElementById("adcDry").addEventListener("change", (e) => {
+  const val = parseInt(e.target.value, 10);
+  if (!Number.isNaN(val)) sendControl({ adcDry: val });
+});
+
+document.getElementById("adcWet").addEventListener("change", (e) => {
+  const val = parseInt(e.target.value, 10);
+  if (!Number.isNaN(val)) sendControl({ adcWet: val });
+});
+
+document.getElementById("btnCalDry").addEventListener("click", () => sendControl({ calibrate: "dry" }));
+document.getElementById("btnCalWet").addEventListener("click", () => sendControl({ calibrate: "wet" }));
 
 document.getElementById("modeAuto").addEventListener("click", () => {
   sendControl({ autoMode: true });

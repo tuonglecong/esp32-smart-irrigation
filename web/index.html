@@ -44,9 +44,25 @@
           <div id="moistureBar" class="progress-fill" style="width: 0%"></div>
         </div>
         <p class="sub">Giá trị ADC thô: <strong id="rawAdcVal">--</strong></p>
+        <div id="sensorFault" class="alert-warn hidden">⚠ Cảm biến lỗi / mất kết nối (ADC bão hoà 0 hoặc 4095). Kiểm tra dây tín hiệu GPIO34, VCC 3.3V, GND chung. Bơm tự động đã tạm dừng.</div>
         <div class="row">
           <span>Thu thập dữ liệu</span>
           <button id="btnToggleSensor" class="btn glass-btn">Đang BẬT</button>
+        </div>
+        <div class="inner-glass">
+          <div class="row">
+            <label for="adcDry">ADC khi KHÔ (0%)</label>
+            <input type="number" id="adcDry" value="4095" min="0" max="4095" />
+          </div>
+          <div class="row">
+            <label for="adcWet">ADC khi ƯỚT (100%)</label>
+            <input type="number" id="adcWet" value="1200" min="0" max="4095" />
+          </div>
+          <div class="row">
+            <button id="btnCalDry" class="btn glass-btn">Lấy ADC hiện tại = KHÔ</button>
+            <button id="btnCalWet" class="btn glass-btn">Lấy ADC hiện tại = ƯỚT</button>
+          </div>
+          <p class="sub">Cắm cảm biến vào đất khô → bấm KHÔ; nhúng nước → bấm ƯỚT. Không cần nạp lại ESP32.</p>
         </div>
       </section>
 

@@ -12,8 +12,11 @@ const state = {
   espOnline: false,
   lastSeenMs: 0,
   sensorEnabled: true,
+  sensorFault: false,
   rawAdc: 0,
   moisture: 0,
+  adcDry: Number(process.env.ADC_DRY) || 4095,
+  adcWet: Number(process.env.ADC_WET) || 1200,
   motor: false,
   autoMode: true,
   dryThresh: 35,
@@ -70,15 +73,37 @@ setInterval(() => {
   const nowOnline = Date.now() - state.lastSeenMs < 4000;
   if (wasOnline !== nowOnline) {
     state.espOnline = nowOnline;
+    if (!nowOnline && state.autoMode && state.motor) {
+      state.motor = false;
+      console.log("[AUTO] ESP32 mat ket noi -> TAT MOTOR");
+    }
     broadcastState();
   }
 }, 2000);
 
 // ============================================================
-// LOGIC TU DONG TUOI CAY TREN SERVER
+// TINH DO AM TU RAW ADC & LOGIC TU DONG TUOI CAY TREN SERVER
 // ============================================================
+function computeMoisture(raw, useEma = true) {
+  const denom = state.adcDry - state.adcWet;
+  if (denom === 0) return state.moisture;
+  let pct = ((state.adcDry - raw) * 100) / denom;
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+
+  const val = useEma ? state.moisture * 0.6 + pct * 0.4 : pct;
+  return Math.round(val * 10) / 10;
+}
+
 function runAutoLogic() {
   if (!state.autoMode || !state.sensorEnabled) return;
+  if (state.sensorFault) {
+    if (state.motor) {
+      state.motor = false;
+      console.log("[AUTO] Cam bien loi -> TAT MOTOR");
+    }
+    return;
+  }
   if (state.moisture < state.dryThresh && !state.motor) {
     state.motor = true;
     console.log(`[AUTO] Do am ${state.moisture}% < ${state.dryThresh}% -> BAT MOTOR`);
@@ -108,11 +133,20 @@ const server = http.createServer((req, res) => {
     return readBody(req, (err, body) => {
       if (err) return sendJson(res, 400, { error: "JSON khong hop le" });
 
+      const wasOnline = Date.now() - state.lastSeenMs < 4000;
       state.espOnline = true;
       state.lastSeenMs = Date.now();
-      if (state.sensorEnabled) {
-        if (typeof body.rawAdc === "number") state.rawAdc = body.rawAdc;
-        if (typeof body.moisture === "number") state.moisture = body.moisture;
+
+      if (typeof body.rawAdc === "number" && Number.isFinite(body.rawAdc)) {
+        const raw = Math.round(body.rawAdc);
+        state.rawAdc = raw;
+        state.sensorFault = raw >= 4090 || raw <= 20;
+        if (state.sensorEnabled) {
+          state.moisture = computeMoisture(raw, wasOnline);
+        }
+      } else if (state.sensorEnabled && typeof body.moisture === "number" && Number.isFinite(body.moisture)) {
+        state.moisture = Math.round(Math.max(0, Math.min(100, body.moisture)) * 10) / 10;
+        state.sensorFault = false;
       }
 
       runAutoLogic();
@@ -120,7 +154,9 @@ const server = http.createServer((req, res) => {
 
       return sendJson(res, 200, {
         sensorEnabled: state.sensorEnabled,
-        motor: state.motor
+        motor: state.motor,
+        adcDry: state.adcDry,
+        adcWet: state.adcWet
       });
     });
   }
@@ -154,12 +190,42 @@ const server = http.createServer((req, res) => {
     return readBody(req, (err, body) => {
       if (err) return sendJson(res, 400, { error: "JSON khong hop le" });
 
+      const prevDry = state.adcDry;
+      const prevWet = state.adcWet;
+      let calibChanged = false;
+
+      if (typeof body.adcDry === "number" && Number.isInteger(body.adcDry) && body.adcDry >= 0 && body.adcDry <= 4095) {
+        state.adcDry = body.adcDry;
+        calibChanged = true;
+      }
+      if (typeof body.adcWet === "number" && Number.isInteger(body.adcWet) && body.adcWet >= 0 && body.adcWet <= 4095) {
+        state.adcWet = body.adcWet;
+        calibChanged = true;
+      }
+      if (body.calibrate === "dry") {
+        state.adcDry = state.rawAdc;
+        calibChanged = true;
+      } else if (body.calibrate === "wet") {
+        state.adcWet = state.rawAdc;
+        calibChanged = true;
+      }
+
+      if (state.adcDry === state.adcWet) {
+        state.adcDry = prevDry;
+        state.adcWet = prevWet;
+        return sendJson(res, 400, { error: "Gia tri kho va uot khong duoc bang nhau" });
+      }
+
       if (typeof body.autoMode === "boolean") state.autoMode = body.autoMode;
       if (typeof body.sensorEnabled === "boolean") state.sensorEnabled = body.sensorEnabled;
       if (typeof body.dryThresh === "number") state.dryThresh = body.dryThresh;
       if (typeof body.wetThresh === "number") state.wetThresh = body.wetThresh;
       if (typeof body.motor === "boolean" && !state.autoMode) {
         state.motor = body.motor;
+      }
+
+      if (calibChanged) {
+        state.moisture = computeMoisture(state.rawAdc, false);
       }
 
       runAutoLogic();

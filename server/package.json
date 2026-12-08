@@ -1,0 +1,9 @@
+{
+  "name": "esp32-irrigation-server",
+  "version": "1.0.0",
+  "description": "Self-hosted server for ESP32 smart irrigation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

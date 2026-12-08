@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 - Giám sát & Tưới cây thông minh</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+  <div class="bg-orb orb-3"></div>
+
+  <div class="container">
+    <header class="glass header-bar">
+      <div class="brand">
+        <span class="tag">ESP32</span>
+        <div>
+          <h1>Hệ Thống Tưới Cây Thông Minh</h1>
+          <p class="subtitle">Giám sát độ ẩm thời gian thực &amp; điều khiển tự động 24/7</p>
+        </div>
+      </div>
+      <div class="conn-bar">
+        <span id="connStatus" class="badge offline">
+          <span class="dot"></span>
+          <span id="connText">Đang kết nối Server...</span>
+        </span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Thẻ 1: Cảm biến độ ẩm -->
+      <section class="glass card">
+        <div class="card-head">
+          <h2>Cảm Biến Độ Ẩm</h2>
+          <span class="pill-mini">GPIO 34</span>
+        </div>
+        <div class="metric">
+          <span id="moistureVal" class="big-num">--</span>
+          <span class="unit">%</span>
+        </div>
+        <div class="progress-track">
+          <div id="moistureBar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <p class="sub">Giá trị ADC thô: <strong id="rawAdcVal">--</strong></p>
+        <div class="row">
+          <span>Thu thập dữ liệu</span>
+          <button id="btnToggleSensor" class="btn glass-btn">Đang BẬT</button>
+        </div>
+      </section>
+
+      <!-- Thẻ 2: Điều khiển Motor -->
+      <section class="glass card">
+        <div class="card-head">
+          <h2>Điều Khiển Motor Bơm</h2>
+          <span id="motorBadge" class="badge off">ĐANG TẮT</span>
+        </div>
+        <div class="row">
+          <span>Chế độ hoạt động</span>
+          <div class="seg">
+            <button id="modeAuto" class="seg-btn active">Tự động</button>
+            <button id="modeManual" class="seg-btn">Thủ công</button>
+          </div>
+        </div>
+
+        <div id="autoConfig" class="inner-glass">
+          <div class="row">
+            <label for="dryThresh">Bật bơm khi &lt; (%)</label>
+            <input type="number" id="dryThresh" value="35" min="5" max="90" />
+          </div>
+          <div class="row">
+            <label for="wetThresh">Tắt bơm khi &ge; (%)</label>
+            <input type="number" id="wetThresh" value="70" min="10" max="100" />
+          </div>
+        </div>
+
+        <div id="manualControls" class="row hidden">
+          <button id="btnMotorOn" class="btn success">Bật Motor</button>
+          <button id="btnMotorOff" class="btn danger">Tắt Motor</button>
+        </div>
+      </section>
+
+      <!-- Thẻ 3: Phân tích & Dự đoán -->
+      <section class="glass card">
+        <div class="card-head">
+          <h2>Phân Tích &amp; Dự Đoán</h2>
+          <span class="pill-mini">Live</span>
+        </div>
+        <div class="inner-glass pred-box">
+          <div class="pred-item">
+            <span class="label">Xu hướng</span>
+            <strong id="trendText">Đang thu thập...</strong>
+          </div>
+          <div class="pred-item">
+            <span class="label">Tốc độ thay đổi</span>
+            <strong id="rateText">--</strong>
+          </div>
+          <div class="pred-item">
+            <span class="label">Dự đoán tiếp theo</span>
+            <strong id="predText">Chờ đủ mẫu dữ liệu...</strong>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Biểu đồ -->
+    <section class="glass card chart-card">
+      <div class="card-head">
+        <h2>Biểu Đồ Độ Ẩm Thực Tế &amp; Đường Dự Đoán</h2>
+        <span class="pill-mini">Cập nhật tức thì (0.5s)</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="moistureChart"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

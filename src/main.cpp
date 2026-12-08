@@ -10,7 +10,7 @@ const char* WIFI_SSID  = "The Class Phong Lanh";
 const char* WIFI_PASS  = "12341234";
 // Khi chay cuc bo: "http://192.168.1.140:3000/api/esp/sync"
 // Khi len Cloud 24/7 (Render/Railway): "https://ten-app-cua-ban.onrender.com/api/esp/sync"
-const char* SERVER_URL = "http://192.168.1.140:3000/api/esp/sync";
+const char* SERVER_URL = "https://esp32-smart-irrigation-f6bz.onrender.com/api/esp/sync";
 
 const int PIN_SENSOR = 34; // Chan Analog doc cam bien do am dat (ADC1)
 const int PIN_MOTOR  = 26; // Chan dieu khien Relay / Motor

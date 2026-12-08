@@ -18,9 +18,9 @@ let startTimeMs = Date.now();
 const canvas = document.getElementById("moistureChart");
 const ctx = canvas.getContext("2d");
 
-const areaGradient = ctx.createLinearGradient(0, 0, 0, 300);
-areaGradient.addColorStop(0, "rgba(14, 165, 233, 0.32)");
-areaGradient.addColorStop(1, "rgba(14, 165, 233, 0.0)");
+const areaGradient = ctx.createLinearGradient(0, 0, 0, 340);
+areaGradient.addColorStop(0, "rgba(3, 105, 161, 0.24)");
+areaGradient.addColorStop(1, "rgba(3, 105, 161, 0.02)");
 
 const moistureChart = new Chart(ctx, {
   type: "line",
@@ -30,48 +30,73 @@ const moistureChart = new Chart(ctx, {
       {
         label: "Độ ẩm thực tế (%)",
         data: [],
-        borderColor: "#0284c7",
-        borderWidth: 2.5,
+        borderColor: "#0369a1",
+        borderWidth: 3,
         backgroundColor: areaGradient,
         fill: true,
-        tension: 0.35,
-        pointRadius: 2.5,
-        pointHoverRadius: 5,
-        pointBackgroundColor: "#0284c7"
+        tension: 0.28,
+        pointRadius: 3.5,
+        pointHoverRadius: 6,
+        pointBackgroundColor: "#0369a1",
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 1.5
       },
       {
         label: "Đường dự đoán (%)",
         data: [],
-        borderColor: "#f59e0b",
-        borderWidth: 2,
-        borderDash: [6, 5],
+        borderColor: "#d97706",
+        borderWidth: 2.5,
+        borderDash: [7, 5],
         fill: false,
         tension: 0.2,
-        pointRadius: 2,
-        pointBackgroundColor: "#f59e0b"
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        pointBackgroundColor: "#d97706",
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 1
       }
     ]
   },
   options: {
     responsive: true,
     maintainAspectRatio: false,
-    animation: { duration: 220, easing: "easeOutQuart" },
+    devicePixelRatio: Math.max(window.devicePixelRatio || 1, 2),
+    animation: { duration: 200, easing: "easeOutQuart" },
     interaction: { mode: "index", intersect: false },
     plugins: {
       legend: {
-        labels: { usePointStyle: true, boxWidth: 8, color: "#334155", font: { weight: "600" } }
+        labels: {
+          usePointStyle: true,
+          boxWidth: 10,
+          color: "#0f172a",
+          font: { size: 13, weight: "700" }
+        }
+      },
+      tooltip: {
+        backgroundColor: "#0f172a",
+        titleColor: "#f8fafc",
+        bodyColor: "#ffffff",
+        padding: 10,
+        cornerRadius: 8
       }
     },
     scales: {
       x: {
-        grid: { display: false },
-        ticks: { maxTicksLimit: 8, color: "#64748b" }
+        border: { color: "#94a3b8" },
+        grid: { color: "rgba(148, 163, 184, 0.18)" },
+        ticks: { maxTicksLimit: 8, color: "#1e293b", font: { size: 12, weight: "600" } }
       },
       y: {
         min: 0,
         max: 100,
-        grid: { color: "rgba(148, 163, 184, 0.18)" },
-        ticks: { color: "#64748b", callback: (v) => `${v}%` }
+        border: { color: "#94a3b8" },
+        grid: { color: "rgba(100, 116, 139, 0.28)" },
+        ticks: {
+          stepSize: 10,
+          color: "#1e293b",
+          font: { size: 12, weight: "600" },
+          callback: (v) => `${v}%`
+        }
       }
     }
   }

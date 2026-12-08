@@ -40,30 +40,13 @@
           <span id="moistureVal" class="big-num">--</span>
           <span class="unit">%</span>
         </div>
-        <p id="moistureErrText" class="sub">Chưa hiệu chuẩn — cần thu mẫu KHÔ &amp; ƯỚT</p>
         <div class="progress-track">
           <div id="moistureBar" class="progress-fill" style="width: 0%"></div>
         </div>
-        <p class="sub">ADC thô (thực): <strong id="rawAdcVal">--</strong></p>
-        <div id="sensorFault" class="alert-warn hidden">⚠ Cảm biến lỗi / mất kết nối (ADC bão hoà 0 hoặc 4095). Kiểm tra dây tín hiệu GPIO34, VCC 3.3V, GND chung. Bơm tự động đã tạm dừng.</div>
+        <p class="sub">Giá trị ADC thô: <strong id="rawAdcVal">--</strong></p>
         <div class="row">
           <span>Thu thập dữ liệu</span>
           <button id="btnToggleSensor" class="btn glass-btn">Đang BẬT</button>
-        </div>
-        <div class="inner-glass">
-          <div class="row">
-            <label for="adcDry">ADC KHÔ (μ khô)</label>
-            <input type="number" id="adcDry" placeholder="--" step="0.1" min="0" max="4095" />
-          </div>
-          <div class="row">
-            <label for="adcWet">ADC ƯỚT (μ ướt)</label>
-            <input type="number" id="adcWet" placeholder="--" step="0.1" min="0" max="4095" />
-          </div>
-          <div class="row">
-            <button id="btnCalDry" class="btn glass-btn">Thu mẫu KHÔ (15)</button>
-            <button id="btnCalWet" class="btn glass-btn">Thu mẫu ƯỚT (15)</button>
-          </div>
-          <p id="calibStatus" class="sub">Chưa có vùng hiệu chuẩn thống kê (IQR). Bấm Thu mẫu KHÔ khi để khô và Thu mẫu ƯỚT khi nhúng nước.</p>
         </div>
       </section>
 
@@ -124,8 +107,8 @@
     <!-- Biểu đồ -->
     <section class="glass card chart-card">
       <div class="card-head">
-        <h2 id="chartTitle">Biểu Đồ Tín Hiệu Thực Tế &amp; Dự Đoán</h2>
-        <button id="btnZoomY" class="btn glass-btn">Zoom sát: BẬT</button>
+        <h2>Biểu Đồ Độ Ẩm Thực Tế &amp; Đường Dự Đoán</h2>
+        <span class="pill-mini">Cập nhật tức thì (0.5s)</span>
       </div>
       <div class="chart-wrap">
         <canvas id="moistureChart"></canvas>

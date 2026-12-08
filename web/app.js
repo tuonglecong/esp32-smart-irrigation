@@ -8,9 +8,6 @@ const STEP_SEC = 0.5;
 let autoMode = true;
 let sensorEnabled = true;
 let currentMotor = false;
-let zoomY = true;
-let chartMode = null; // "moisture" | "adc"
-let lastData = null;
 
 let history = [];
 let startTimeMs = Date.now();
@@ -83,81 +80,37 @@ const moistureChart = new Chart(ctx, {
 // ============================================================
 // NHAN DU LIEU TUC THI QUA SSE (/api/web/stream)
 // ============================================================
-function updateConfigInputs(data) {
-  const fields = [
-    ["adcDry", data.adcDry],
-    ["adcWet", data.adcWet],
-    ["dryThresh", data.dryThresh],
-    ["wetThresh", data.wetThresh]
-  ];
-  for (const [id, val] of fields) {
+function updateThresholds(data) {
+  for (const id of ["dryThresh", "wetThresh"]) {
     const el = document.getElementById(id);
-    if (!el || document.activeElement === el) continue;
-    el.value = typeof val === "number" ? val : "";
+    if (el && typeof data[id] === "number" && document.activeElement !== el) {
+      el.value = data[id];
+    }
   }
 }
 
-function renderState(data) {
-  lastData = data;
+function applyServerState(data) {
   setConnected(true, data.espOnline);
   sensorEnabled = data.sensorEnabled;
   currentMotor = data.motor;
   autoMode = data.autoMode;
 
-  const hasPct = data.calibrated && typeof data.moisture === "number";
-  document.getElementById("moistureVal").textContent = hasPct ? data.moisture.toFixed(2) : "--";
-  document.getElementById("moistureBar").style.width = hasPct
-    ? `${Math.max(0, Math.min(100, data.moisture))}%`
-    : "0%";
-  document.getElementById("moistureErrText").textContent = hasPct
-    ? `Sai số thống kê (95% CI): ±${(data.moistureErr ?? 0).toFixed(2)}%`
-    : "Chưa hiệu chuẩn — biểu đồ đang hiển thị ADC thực để thấy dao động nhiễu";
-
-  document.getElementById("rawAdcVal").textContent = typeof data.rawAdc === "number"
-    ? `${data.rawAdc.toFixed(1)} ± ${(data.rawStd ?? 0).toFixed(2)}`
-    : "--";
-  document.getElementById("sensorFault").classList.toggle("hidden", !data.sensorFault);
-
-  const calEl = document.getElementById("calibStatus");
-  if (data.samplingTarget) {
-    const label = data.samplingTarget === "dry" ? "KHÔ" : "ƯỚT";
-    calEl.textContent = `Đang thu mẫu thống kê ${label}: ${data.samplingCount}/${data.samplingNeeded} (lọc ngoại lai IQR)...`;
-  } else if (data.calibError) {
-    calEl.textContent = `⚠ ${data.calibError}`;
-  } else if (data.calibrated) {
-    calEl.textContent = `Đã hiệu chuẩn: KHÔ ${data.adcDry} (±${data.dryStd}) | ƯỚT ${data.adcWet} (±${data.wetStd})`;
-  } else {
-    const parts = [];
-    if (typeof data.adcDry === "number") parts.push(`KHÔ ${data.adcDry} (±${data.dryStd})`);
-    if (typeof data.adcWet === "number") parts.push(`ƯỚT ${data.adcWet} (±${data.wetStd})`);
-    calEl.textContent = parts.length
-      ? `Đã có ${parts.join(", ")} — cần thu mẫu đầu còn lại để tính %.`
-      : "Chưa có vùng hiệu chuẩn thống kê (IQR). Bấm Thu mẫu KHÔ khi để khô và Thu mẫu ƯỚT khi nhúng nước.";
-  }
-
+  document.getElementById("moistureVal").textContent = data.moisture.toFixed(2);
+  document.getElementById("moistureBar").style.width = `${Math.max(0, Math.min(100, data.moisture))}%`;
+  document.getElementById("rawAdcVal").textContent = data.rawAdc;
   updateMotorUI(currentMotor);
   updateSensorBtnUI(sensorEnabled);
   updateModeUI(autoMode);
-  updateConfigInputs(data);
-}
+  updateThresholds(data);
 
-function applyServerState(data) {
-  renderState(data);
-
-  if (sensorEnabled && data.espOnline && typeof data.rawAdc === "number") {
-    const mode = data.calibrated && typeof data.moisture === "number" ? "moisture" : "adc";
-    if (chartMode !== mode) {
-      chartMode = mode;
-      history = [];
-    }
+  if (sensorEnabled && data.espOnline) {
     const label = new Date().toLocaleTimeString("vi-VN", { hour12: false });
     const tSec = (Date.now() - startTimeMs) / 1000;
-    const val = mode === "moisture" ? data.moisture : data.rawAdc;
 
-    history.push({ label, tSec, val });
+    history.push({ label, tSec, moisture: data.moisture });
     if (history.length > MAX_POINTS) history.shift();
 
-    updateAnalysisAndChart(data);
+    updateAnalysisAndChart();
   }
 }
 
@@ -183,38 +136,40 @@ async function sendControl(payload) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (data.error) alert(data.error);
-      return;
-    }
-    renderState(data);
+    if (!res.ok) return;
+    const data = await res.json();
+    currentMotor = data.motor;
+    sensorEnabled = data.sensorEnabled;
+    autoMode = data.autoMode;
+    updateMotorUI(currentMotor);
+    updateSensorBtnUI(sensorEnabled);
+    updateModeUI(autoMode);
+    updateThresholds(data);
   } catch (err) {
     console.error("Loi gui lenh:", err);
   }
 }
 
 // ============================================================
-// PHAN TICH XU HUONG & BIEU DO THUC TE (HOI QUY TUYEN TINH)
+// PHAN TICH XU HUONG & DU DOAN DONG (HOI QUY TUYEN TINH)
 // ============================================================
-function updateAnalysisAndChart(data) {
+function updateAnalysisAndChart() {
   const n = history.length;
-  const isPct = chartMode === "moisture";
   const dryThresh = parseFloat(document.getElementById("dryThresh").value) || 35;
   const wetThresh = parseFloat(document.getElementById("wetThresh").value) || 70;
 
   let slope = 0;
   let intercept = 0;
 
-  if (isPct && n >= 4) {
+  if (n >= 4) {
     const windowData = history.slice(-16);
     const m = windowData.length;
     let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
 
     for (const p of windowData) {
       sumX += p.tSec;
-      sumY += p.val;
-      sumXY += p.tSec * p.val;
+      sumY += p.moisture;
+      sumXY += p.tSec * p.moisture;
       sumXX += p.tSec * p.tSec;
     }
 
@@ -230,48 +185,43 @@ function updateAnalysisAndChart(data) {
   const rateEl = document.getElementById("rateText");
   const predEl = document.getElementById("predText");
 
-  if (!isPct) {
-    trendEl.textContent = "Đang đo ADC thô thực tế";
-    rateEl.textContent = `Nhiễu σ = ${(data?.rawStd ?? 0).toFixed(2)} ADC`;
-    predEl.textContent = "Hoàn tất thu mẫu KHÔ & ƯỚT để dự đoán %";
-  } else if (n < 4) {
+  if (n < 4) {
     trendEl.textContent = "Đang thu thập thêm mẫu...";
     rateEl.textContent = "--";
     predEl.textContent = `Cần thêm ${4 - n} mẫu nữa`;
   } else {
     rateEl.textContent = `${slopePerMin >= 0 ? "+" : ""}${slopePerMin.toFixed(2)} %/phút`;
     const last = history[n - 1];
-    const noiseFloor = Math.max(0.15, (data?.moistureErr ?? 0) * 0.5);
 
-    if (slopePerMin < -noiseFloor) {
+    if (slopePerMin < -0.15) {
       trendEl.textContent = "Độ ẩm đang giảm (đất khô dần)";
-      if (last.val <= dryThresh) {
+      if (last.moisture <= dryThresh) {
         predEl.textContent = "Đã chạm ngưỡng khô, cần tưới ngay!";
       } else {
-        const secToDry = (last.val - dryThresh) / Math.abs(slope);
+        const secToDry = (last.moisture - dryThresh) / Math.abs(slope);
         predEl.textContent = `Còn khoảng ${formatDuration(secToDry)} sẽ cần tưới (< ${dryThresh}%)`;
       }
-    } else if (slopePerMin > noiseFloor) {
+    } else if (slopePerMin > 0.15) {
       trendEl.textContent = "Độ ẩm đang tăng (đang thấm nước)";
-      if (last.val >= wetThresh) {
+      if (last.moisture >= wetThresh) {
         predEl.textContent = "Đã đạt ngưỡng ẩm, có thể ngừng tưới";
       } else {
-        const secToWet = (wetThresh - last.val) / slope;
+        const secToWet = (wetThresh - last.moisture) / slope;
         predEl.textContent = `Còn khoảng ${formatDuration(secToWet)} sẽ đạt ${wetThresh}%`;
       }
     } else {
-      trendEl.textContent = "Độ ẩm ổn định (trong vùng nhiễu)";
-      predEl.textContent = "Chưa có biến động vượt sai số đo";
+      trendEl.textContent = "Độ ẩm ổn định";
+      predEl.textContent = "Chưa có biến động đáng kể";
     }
   }
 
   const labels = history.map((p) => p.label);
-  const actualData = history.map((p) => p.val);
+  const actualData = history.map((p) => p.moisture);
   const predData = new Array(n).fill(null);
 
-  if (isPct && n >= 4) {
+  if (n >= 4) {
     const last = history[n - 1];
-    predData[n - 1] = last.val;
+    predData[n - 1] = last.moisture;
 
     for (let i = 1; i <= PREDICT_STEPS; i++) {
       const futureT = last.tSec + i * STEP_SEC;
@@ -281,29 +231,6 @@ function updateAnalysisAndChart(data) {
       actualData.push(null);
       predData.push(Number(futureVal.toFixed(2)));
     }
-  }
-
-  document.getElementById("chartTitle").textContent = isPct
-    ? "Biểu Đồ Độ Ẩm Thực Tế (%) & Đường Dự Đoán"
-    : "Biểu Đồ Tín Hiệu ADC Thực (Chưa Hiệu Chuẩn)";
-
-  moistureChart.data.datasets[0].label = isPct ? "Độ ẩm thực tế (%)" : "ADC thô thực tế";
-  moistureChart.data.datasets[1].hidden = !isPct;
-
-  const yScale = moistureChart.options.scales.y;
-  yScale.ticks.callback = (v) => (isPct ? `${Number(v).toFixed(zoomY ? 1 : 0)}%` : `${Math.round(v)}`);
-
-  if (zoomY && n > 0) {
-    const vals = actualData.filter((v) => v !== null);
-    const lo = Math.min(...vals);
-    const hi = Math.max(...vals);
-    const span = hi - lo;
-    const pad = isPct ? Math.max(0.5, span * 0.25) : Math.max(10, span * 0.25);
-    yScale.min = Math.max(0, Number((lo - pad).toFixed(2)));
-    yScale.max = Math.min(isPct ? 100 : 4095, Number((hi + pad).toFixed(2)));
-  } else {
-    yScale.min = 0;
-    yScale.max = isPct ? 100 : 4095;
   }
 
   moistureChart.data.labels = labels;
@@ -356,25 +283,6 @@ function updateModeUI(isAuto) {
 
 document.getElementById("btnToggleSensor").addEventListener("click", () => {
   sendControl({ sensorEnabled: !sensorEnabled });
-});
-
-document.getElementById("adcDry").addEventListener("change", (e) => {
-  const val = parseFloat(e.target.value);
-  if (Number.isFinite(val)) sendControl({ adcDry: val });
-});
-
-document.getElementById("adcWet").addEventListener("change", (e) => {
-  const val = parseFloat(e.target.value);
-  if (Number.isFinite(val)) sendControl({ adcWet: val });
-});
-
-document.getElementById("btnCalDry").addEventListener("click", () => sendControl({ calibrate: "dry" }));
-document.getElementById("btnCalWet").addEventListener("click", () => sendControl({ calibrate: "wet" }));
-
-document.getElementById("btnZoomY").addEventListener("click", () => {
-  zoomY = !zoomY;
-  document.getElementById("btnZoomY").textContent = zoomY ? "Zoom sát: BẬT" : "Zoom sát: TẮT";
-  if (history.length) updateAnalysisAndChart(lastData);
 });
 
 document.getElementById("modeAuto").addEventListener("click", () => {
